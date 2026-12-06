@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="generator" content="OpenAI Codex for Tendermain">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#f6f3eb">
+<title>Sumline — a route puzzle</title>
+<style>
+*{box-sizing:border-box}
+:root{font-family:"DM Sans","Segoe UI",sans-serif;color:#142f30;background:#f6f3eb}
+body{margin:0}
+main{max-width:920px;margin:auto;padding:clamp(16px,5vw,58px)}
+header{display:flex;align-items:end;justify-content:space-between;border-bottom:2px solid #163b38;padding-bottom:16px;gap:12px}
+h1{font-family:Georgia,serif;font-size:clamp(46px,8vw,81px);letter-spacing:-.065em;font-weight:normal;margin:0;line-height:.98}
+h2{font:normal clamp(27px,4vw,36px) Georgia,serif;letter-spacing:-.035em;margin:0 0 14px}
+label,dt{font-size:.77rem;letter-spacing:.08em;text-transform:uppercase;font-weight:700}
+label{display:grid;gap:5px}
+select,button{font:inherit;color:inherit}
+select,.action{border:1px solid #8e9d92;border-radius:6px;padding:9px 13px;background:#fffdf6;min-height:44px}
+.layout{display:grid;grid-template-columns:minmax(0,1.38fr) minmax(210px,1fr);gap:clamp(16px,4vw,46px);margin-top:24px}
+#board{display:grid;gap:4px;padding:6px;background:#bcc8bc;border:1px solid #84968a;border-radius:10px;aspect-ratio:1;align-self:start;touch-action:manipulation}
+.cell{min-width:0;min-height:0;padding:0;position:relative;background:#fffdf6;border:none;border-radius:4px;font:600 clamp(17px,4vw,32px) "Courier New",monospace;cursor:pointer}
+.cell.wall{background:repeating-linear-gradient(140deg,#bbc4b8 0 5px,#aebbaa 5px 7px);cursor:default}
+.cell.visited{background:#236a61;color:white}
+.cell.current{box-shadow:inset 0 0 0 3px #142f30;background:#f3be70;color:#142f30}
+.cell.end:not(.visited){background:#dce7dc;outline:1px dashed #41645b;outline-offset:-5px}
+.step{position:absolute;top:3px;left:5px;font:600 clamp(9px,1.8vw,12px) sans-serif}
+button:focus-visible,select:focus-visible,#board:focus-visible{outline:3px solid #b44f12;outline-offset:2px;z-index:1}
+aside{align-self:start}
+dl{display:flex;margin:0 0 18px;gap:30px}
+dt{color:#40584e}
+dd{margin:3px 0 0;font:normal 2.3rem Georgia,serif}
+#message{line-height:1.45;min-height:3em;margin:0 0 12px}
+.controls{display:flex;gap:7px;flex-wrap:wrap}
+.action{cursor:pointer}
+.primary{background:#205e55;color:#fff}
+button:disabled{opacity:.52;cursor:default}
+details{margin-top:20px;border-top:1px solid #b9c3b6;padding:14px 0;font-size:.95rem;line-height:1.55}
+summary{cursor:pointer;font-weight:650}
+details p{margin:8px 0}
+@media(max-width:620px){.layout{grid-template-columns:1fr;gap:18px}main{max-width:480px}aside{display:block}dl{margin-bottom:8px}#message{min-height:1.5em}header{align-items:center}}
+
+main{max-width:510px;padding:12px;margin:auto}
+header{padding-bottom:8px;align-items:center}
+h1{font-size:clamp(28px,6vmin,52px)}
+.layout{grid-template-columns:1fr;gap:12px;margin-top:12px}
+dl{margin:0;gap:15px;align-items:center}
+dt,dd{display:inline;font-size:1.55rem;letter-spacing:normal}
+aside{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+#cue{font-size:1.7rem;color:#205e55}
+.action{min-width:44px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@media(orientation:landscape){main{max-width:890px}.layout{grid-template-columns:minmax(0,min(58vw,calc(100dvh - 90px))) minmax(0,1fr);justify-content:center}aside{display:grid;gap:16px}}
+</style>
+
+<main><header><h1>Sumline</h1><select id="levels" aria-label="Level"></select></header>
+<div class="layout"><div id="board" tabindex="0" role="group" aria-label="Route board" aria-describedby="instructions"></div>
+<aside><dl><div><dt aria-label="Route sum">Σ</dt> <dd id="total"></dd></div><div><dt aria-label="Target">◎</dt> <dd id="target"></dd></div></dl>
+<span id="cue" aria-hidden="true"></span><span id="message" class="sr" role="status"></span>
+<div class="controls"><button class="action" id="undo" aria-label="Undo">↶</button><button class="action" id="reset" aria-label="Reset">⟳</button><button class="action primary" id="next" aria-label="Next level" hidden>▶</button></div>
+<span id="instructions" class="sr">Move from the dot to the double circle using adjacent numbers. Reach the target sum. Use arrow keys or tap. Undo a move with Z.</span></aside></div></main>
+<script>
+"use strict";
+const puzzles = [
+  {name:"First crossing", target:3, rows:[
+    ["S",-2,-3,-3],[1,-2,"#","#"],["#",-3,"E",4],[4,3,4,"#"]]},
+  {name:"Outer edge", target:-1, rows:[
+    [-1,2,"E",-3],["#",1,"#",2],[3,2,3,-2],["S",1,-1,2]]},
+  {name:"Switchback", target:1, rows:[
+    ["E",2,2,-2],[2,-1,-2,-1],[2,-1,4,3],[4,"S","#",-1]]},
+  {name:"Low passage", target:-8, rows:[
+    [2,"#",1,3,"S"],[-2,-2,-1,4,1],[-1,-1,"#",4,3],[3,-1,-3,-2,-1],["#",-3,"E",1,"#"]]},
+  {name:"Long return", target:21, rows:[
+    [2,4,2,2,4],["#","#",3,4,-3],[1,-3,-1,-3,-3],[4,"S",3,4,1],[-2,4,-3,3,"E"]]}
+];
+const board = document.querySelector("#board");
+const selector = document.querySelector("#levels");
+const undoButton = document.querySelector("#undo");
+const resetButton = document.querySelector("#reset");
+const nextButton = document.querySelector("#next");
+const message = document.querySelector("#message");
+let levelIndex = 0;
+let tiles = [], path = [], width = 0, sum = 0;
+const signed = value => value > 0 ? "+" + value : String(value);
+function neighbor(a,b) {
+  return Math.abs(a % width - b % width) + Math.abs(Math.floor(a / width) - Math.floor(b / width)) === 1;
+}
+function draw(feedback) {
+  const head = path[path.length - 1];
+  const ended = tiles[head] === "E";
+  const won = ended && sum === puzzles[levelIndex].target;
+  for (const [i,button] of Array.from(board.children).entries()) {
+    const step = path.indexOf(i);
+    button.classList.toggle("visited",step >= 0);
+    button.classList.toggle("current",i === head);
+    const order = button.querySelector(".step");
+    order.textContent = step > 0 ? String(step) : "";
+    const position = "Row " + (1 + Math.floor(i / width)) + ", column " + (1 + i % width);
+    const value = tiles[i];
+    const label = value === "#" ? "blocked" : value === "S" ? "start" : value === "E" ? "exit" : signed(value);
+    button.setAttribute("aria-label",position + ", " + label + (i === head ? ", current position" : step >= 0 ? ", visited" : ""));
+  }
+  document.querySelector("#total").textContent = sum;
+  undoButton.disabled = resetButton.disabled = path.length === 1;
+  nextButton.hidden = !won || levelIndex === puzzles.length - 1;
+  const stuck = !ended && !tiles.some((v,i)=>v !== "#" && !path.includes(i) && neighbor(head,i));
+  document.querySelector("#cue").textContent = won ? "✓" : (ended || stuck || feedback) ? "↶" : "● → ◎";
+  if (won) message.textContent = levelIndex === puzzles.length - 1 ? "Exact sum. Final level solved!" : "Exact sum. Level solved!";
+  else if (ended) message.textContent = "Exit reached with " + sum + ". You need " + puzzles[levelIndex].target + ". Undo to try another route.";
+  else if (stuck) message.textContent = "No open neighbors. Undo a step to change your route.";
+  else message.textContent = feedback || (path.length === 1 ? "Start at S. Choose a neighboring tile." : "Route sum " + sum + ". Choose your next tile.");
+}
+function start(index) {
+  levelIndex = index;
+  const puzzle = puzzles[index];
+  selector.value = String(index);
+  width = puzzle.rows[0].length;
+  tiles = puzzle.rows.flat();
+  path = [tiles.indexOf("S")];
+  sum = 0;
+
+  document.querySelector("#target").textContent = puzzle.target;
+  board.replaceChildren();
+  board.style.gridTemplateColumns = "repeat(" + width + ",1fr)";
+  board.style.gridTemplateRows = "repeat(" + puzzle.rows.length + ",1fr)";
+  tiles.forEach((value,i)=>{
+    const b = document.createElement("button");
+    b.className = "cell" + (value === "#" ? " wall" : value === "E" ? " end" : "");
+    b.tabIndex = -1;
+    b.textContent = value === "#" ? "" : typeof value === "number" ? signed(value) : value === "S" ? "●" : "◎";
+    const order = document.createElement("span");
+    order.className = "step";
+    b.append(order);
+    b.addEventListener("click",()=>{move(i); board.focus({preventScroll:true});});
+    board.append(b);
+  });
+  draw();
+}
+function move(i) {
+  const head = path[path.length - 1];
+  if (tiles[head] === "E") return;
+  if (i < 0 || i >= tiles.length || !neighbor(head,i)) return draw("Choose a tile one step away.");
+  if (tiles[i] === "#") return draw("That tile is blocked.");
+  if (path.includes(i)) return draw("Already visited. Use Undo to retrace a step.");
+  path.push(i);
+  if (typeof tiles[i] === "number") sum += tiles[i];
+  draw();
+}
+function undo() {
+  if (path.length < 2) return;
+  const old = tiles[path.pop()];
+  if (typeof old === "number") sum -= old;
+  draw();
+}
+board.addEventListener("keydown",event=>{
+  if (event.ctrlKey || event.altKey || event.metaKey) return;
+  const offsets = {ArrowUp:-width,ArrowDown:width,ArrowLeft:-1,ArrowRight:1};
+  if (Object.hasOwn(offsets,event.key)) {
+    event.preventDefault();
+    move(path[path.length - 1] + offsets[event.key]);
+  } else if (event.key.toLowerCase() === "z") undo();
+  else if (event.key.toLowerCase() === "r") start(levelIndex);
+});
+puzzles.forEach((p,i)=>selector.add(new Option(String(i+1) + " / " + puzzles.length,i)));
+selector.addEventListener("change",()=>{start(Number(selector.value));board.focus();});
+undoButton.addEventListener("click",()=>{undo();board.focus({preventScroll:true});});
+resetButton.addEventListener("click",()=>{start(levelIndex);board.focus({preventScroll:true});});
+nextButton.addEventListener("click",()=>{start(levelIndex+1);board.focus({preventScroll:true});});
+start(0);
+</script>
+</html>
